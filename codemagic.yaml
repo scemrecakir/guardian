@@ -12,10 +12,10 @@ workflows:
           xcodebuild -list -project ios/GuardianBaby.xcodeproj
           xcodebuild -project ios/GuardianBaby.xcodeproj \
             -target GuardianBaby -configuration Release -sdk iphoneos \
-            -derivedDataPath "$CM_BUILD_DIR/build" \
+            SYMROOT="$CM_BUILD_DIR/build" \
             CODE_SIGNING_ALLOWED=NO IPHONEOS_DEPLOYMENT_TARGET=12.0 build
           mkdir -p "$CM_BUILD_DIR/output/Payload"
-          cp -R "$CM_BUILD_DIR/build/Build/Products/Release-iphoneos/GuardianBaby.app" "$CM_BUILD_DIR/output/Payload/"
+          cp -R "$CM_BUILD_DIR/build/Release-iphoneos/GuardianBaby.app" "$CM_BUILD_DIR/output/Payload/"
           cd "$CM_BUILD_DIR/output"
           zip -qry GuardianBaby-unsigned.ipa Payload
           echo "Unsigned test package only; cannot install without signing. App is a starter shell and not a tested baby monitor." > BUILD-STATUS.txt
