@@ -1,6 +1,10 @@
 name: Guardian iOS IPA Build
 
 on:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-ipa.yml'
   workflow_dispatch:
     inputs:
       scheme:
