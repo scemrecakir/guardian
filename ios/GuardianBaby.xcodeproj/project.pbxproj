@@ -4,6 +4,10 @@
  classes = {};
  objectVersion = 50;
  objects = {
+  B10000000000000000000001 = {isa = PBXProject; attributes = {LastUpgradeCheck = 1500; }; buildConfigurationList = B20000000000000000000001; compatibilityVersion = "Xcode 10.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A30000000000000000000001; productRefGroup = A30000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (A40000000000000000000001,); };
+  B20000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (B30000000000000000000001, B30000000000000000000002,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  B30000000000000000000001 = {isa = XCBuildConfiguration; buildSettings = {}; name = Debug; };
+  B30000000000000000000002 = {isa = XCBuildConfiguration; buildSettings = {}; name = Release; };
   A10000000000000000000001 = {isa = PBXBuildFile; fileRef = A20000000000000000000001; };
   A10000000000000000000002 = {isa = PBXBuildFile; fileRef = A20000000000000000000002; };
   A20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -21,5 +25,5 @@
   A70000000000000000000001 = {isa = XCBuildConfiguration; buildSettings = {INFOPLIST_FILE = GuardianBaby/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 12.0; PRODUCT_BUNDLE_IDENTIFIER = com.guardian.baby.ios; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; SDKROOT = iphoneos; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = NO; }; name = Debug; };
   A70000000000000000000002 = {isa = XCBuildConfiguration; buildSettings = {INFOPLIST_FILE = GuardianBaby/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 12.0; PRODUCT_BUNDLE_IDENTIFIER = com.guardian.baby.ios; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; SDKROOT = iphoneos; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = NO; }; name = Release; };
  };
- rootObject = A30000000000000000000001;
+ rootObject = B10000000000000000000001;
 }
