@@ -1,0 +1,130 @@
+name: Guardian iOS IPA Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      scheme:
+        description: "Xcode scheme (leave blank to auto-detect)"
+        required: false
+        type: string
+      configuration:
+        description: "Build configuration"
+        required: true
+        default: "Release"
+        type: choice
+        options: [Release, Debug]
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        name: Checkout source
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+      - name: Locate Xcode project
+        id: project
+        shell: bash
+        run: |
+          WORKSPACE="$(find . -maxdepth 5 -name '*.xcworkspace' -not -path '*/Pods/*' | head -n 1)"
+          PROJECT="$(find . -maxdepth 5 -name '*.xcodeproj' -not -path '*/Pods/*' | head -n 1)"
+          if [ -n "$WORKSPACE" ]; then
+            echo "kind=workspace" >> "$GITHUB_OUTPUT"
+            echo "path=$WORKSPACE" >> "$GITHUB_OUTPUT"
+            LIST="$(xcodebuild -list -json -workspace "$WORKSPACE")"
+          elif [ -n "$PROJECT" ]; then
+            echo "kind=project" >> "$GITHUB_OUTPUT"
+            echo "path=$PROJECT" >> "$GITHUB_OUTPUT"
+            LIST="$(xcodebuild -list -json -project "$PROJECT")"
+          else
+            echo "::error::No Xcode project found. Add the iOS source project to this repository first."
+            exit 1
+          fi
+          printf '%s' "$LIST" > /tmp/xcode-list.json
+          SCHEME_INPUT="${{ inputs.scheme }}"
+          if [ -n "$SCHEME_INPUT" ]; then
+            echo "scheme=$SCHEME_INPUT" >> "$GITHUB_OUTPUT"
+          else
+            SCHEME="$(/usr/bin/python3 -c 'import json; d=json.load(open("/tmp/xcode-list.json")); print((d.get("workspace") or d.get("project") or {}).get("schemes", [""])[0])')"
+            test -n "$SCHEME" || { echo "::error::No scheme detected. Enter the scheme manually."; exit 1; }
+            echo "scheme=$SCHEME" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install Apple signing assets
+        if: ${{ secrets.IOS_CERTIFICATE_BASE64 != '' && secrets.IOS_CERTIFICATE_PASSWORD != '' && secrets.IOS_PROVISIONING_PROFILE_BASE64 != '' }}
+        env:
+          CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.IOS_KEYCHAIN_PASSWORD }}
+        run: |
+          set -e
+          CERT="$RUNNER_TEMP/certificate.p12"
+          PROFILE="$RUNNER_TEMP/profile.mobileprovision"
+          KEYCHAIN="$RUNNER_TEMP/guardian-build.keychain-db"
+          echo "$CERTIFICATE_BASE64" | base64 --decode > "$CERT"
+          echo "$PROFILE_BASE64" | base64 --decode > "$PROFILE"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$CERT" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' /dev/stdin <<< "$(security cms -D -i "$PROFILE")")
+          cp "$PROFILE" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+          echo "SIGNED_BUILD=true" >> "$GITHUB_ENV"
+      - name: Resolve CocoaPods
+        run: |
+          if [ -f Podfile ]; then
+            sudo gem install cocoapods
+            pod install
+          fi
+      - name: Archive iOS app
+        env:
+          TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+        run: |
+          set -o pipefail
+          if [ "${{ steps.project.outputs.kind }}" = "workspace" ]; then
+            CONTAINER=(-workspace "${{ steps.project.outputs.path }}")
+          else
+            CONTAINER=(-project "${{ steps.project.outputs.path }}")
+          fi
+          SIGN=()
+          if [ "${SIGNED_BUILD:-false}" = "true" ]; then
+            SIGN=(DEVELOPMENT_TEAM="$TEAM_ID")
+          else
+            SIGN=(CODE_SIGNING_ALLOWED=NO)
+          fi
+          xcodebuild "${CONTAINER[@]}" -scheme "${{ steps.project.outputs.scheme }}" \
+            -configuration "${{ inputs.configuration }}" -sdk iphoneos \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Guardian.xcarchive" \
+            IPHONEOS_DEPLOYMENT_TARGET=12.0 "${SIGN[@]}" archive 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
+      - name: Export installable IPA
+        if: ${{ env.SIGNED_BUILD == 'true' }}
+        run: |
+          test -f ExportOptions.plist || { echo "::error::Add ExportOptions.plist for your Apple distribution method."; exit 1; }
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Guardian.xcarchive" \
+            -exportOptionsPlist ExportOptions.plist -exportPath "$RUNNER_TEMP/export"
+      - name: Package unsigned archive
+        if: ${{ env.SIGNED_BUILD != 'true' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/export"
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/Guardian.xcarchive" "$RUNNER_TEMP/export/Guardian-unsigned.xcarchive.zip"
+          echo "Unsigned archive only. Add Apple signing assets to create an installable IPA." > "$RUNNER_TEMP/export/BUILD-STATUS.txt"
+      - name: Upload build output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-ios-build
+          path: |
+            ${{ runner.temp }}/export
+            ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: warn
+          retention-days: 7
